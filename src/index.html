@@ -97,6 +97,12 @@
   #menuBtn{position:fixed;left:84px;bottom:18px;width:56px;height:56px;border:none;border-radius:19px;background:var(--accent-grad);color:#fff;cursor:pointer;display:grid;place-items:center;box-shadow:0 12px 28px rgba(47,111,237,.42);transition:transform .12s,box-shadow .16s;z-index:30;touch-action:manipulation;animation:fadeIn .5s .25s backwards}
   #clock{position:fixed;right:16px;top:14px;z-index:30;font:600 13.5px/1 ui-monospace,Consolas,"Cascadia Mono",monospace;font-variant-numeric:tabular-nums;letter-spacing:.4px;color:var(--icon);background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:9px 13px;box-shadow:var(--shadow);cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:manipulation;animation:fadeIn .5s .25s backwards;transition:transform .12s}
   #clock:active{transform:scale(.95)}
+  /* 右上角摄像头 / 麦克风占用指示：黄点=摄像头，绿点=麦克风 */
+  #mediaDots{position:fixed;right:20px;top:58px;z-index:30;display:flex;gap:7px;align-items:center;pointer-events:none;animation:fadeIn .4s .3s backwards}
+  #mediaDots .mdot{width:9px;height:9px;border-radius:50%;display:block;animation:dotPulse 1.7s ease-in-out infinite}
+  #mediaDots .mdot.cam{background:#f0b024;box-shadow:0 0 6px rgba(240,176,36,.85),0 0 0 1px rgba(0,0,0,.10)}
+  #mediaDots .mdot.mic{background:#22c55e;box-shadow:0 0 6px rgba(34,197,94,.85),0 0 0 1px rgba(0,0,0,.10)}
+  @keyframes dotPulse{0%,100%{opacity:.5;transform:scale(.86)}50%{opacity:1;transform:scale(1)}}
   #menuBtn:hover{box-shadow:0 14px 32px rgba(47,111,237,.5)}
   #menuBtn:active{transform:scale(.93)}
   #menuPanel{position:fixed;left:18px;bottom:86px;width:330px;max-width:calc(100vw - 36px);display:flex;flex-direction:column;gap:2px;padding:10px;background:var(--surface);border:1px solid var(--border);border-radius:20px;box-shadow:var(--shadow);z-index:31;transform-origin:18px calc(100% + 18px);animation:popIn .18s cubic-bezier(.2,.8,.3,1)}
@@ -166,7 +172,7 @@
   html.annotating, body.annotating{background:transparent!important}
   body.annotating #toolbar, body.annotating #toolbarRestore, body.annotating #dock,
   body.annotating #minBtn, body.annotating #menuBtn, body.annotating #menuPanel,
-  body.annotating #brCorner, body.annotating #clock, body.annotating #selBar,
+  body.annotating #brCorner, body.annotating #clock, body.annotating #mediaDots, body.annotating #selBar,
   body.annotating #boardsPanel, body.annotating #helpModal, body.annotating #settingsModal{display:none!important}
   #boardSwitcher,#zoomer{display:flex;align-items:stretch;background:var(--surface);border:1px solid var(--border);border-radius:999px;box-shadow:var(--shadow);overflow:hidden}
   #boardSwitcher button,#zoomer button{width:40px;height:42px;border:none;background:transparent;color:var(--icon);font-size:19px;font-family:inherit;cursor:pointer;transition:background .14s;touch-action:manipulation;display:grid;place-items:center}
@@ -325,6 +331,8 @@
 
 <!-- 右上角时钟：点击切换 时间 → 日期+时间 → 隐藏 -->
 <div id="clock" role="button" title="点击切换显示 / 隐藏"></div>
+<!-- 摄像头 / 麦克风占用指示（有应用在用才显示） -->
+<div id="mediaDots" class="hidden"><i class="mdot cam" id="camDot" style="display:none"></i><i class="mdot mic" id="micDot" style="display:none"></i></div>
 <div id="menuPanel" class="hidden">
   <div class="mi" id="miClock">
     <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="19" height="19"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l2.5 2.5"/></svg></span>
@@ -428,8 +436,27 @@
       <div class="s-item"><button class="s-btn" id="pickSaveList">保存名单</button><span class="s-sub">每行一个名字 · 保存在本机 · 随机点名从此抽取</span></div>
     </div>
     <div class="s-group">
+      <h3>今日作业</h3>
+      <div class="s-item"><span class="s-lbl">提交哪一页</span>
+        <select id="hwBoardSel" style="flex:1;min-width:120px;font:inherit;font-size:12.5px;padding:7px 10px;border:1px solid var(--border);border-radius:9px;background:var(--surface);color:var(--text)"></select>
+        <span class="s-sub">「当前画布」跟随你正在写的那一页</span></div>
+      <div class="s-item"><span class="s-lbl">每天定时</span>
+        <input type="time" id="hwTime" style="font:inherit;font-size:12.5px;padding:6px 10px;border:1px solid var(--border);border-radius:9px;background:var(--surface);color:var(--text)">
+        <button class="s-btn" id="hwToggle">未开启</button>
+        <span class="s-sub">到点自动提交一次（软件需处于运行状态）</span></div>
+      <div class="s-item"><span class="s-lbl">钉钉 Webhook</span>
+        <input id="hwWebhook" placeholder="https://oapi.dingtalk.com/robot/send?access_token=…" autocomplete="off" style="flex:1;min-width:150px;font:inherit;font-size:12.5px;padding:7px 10px;border:1px solid var(--border);border-radius:9px;background:var(--surface);color:var(--text)"></div>
+      <div class="s-item"><span class="s-lbl">加签密钥</span>
+        <input id="hwSecret" type="password" placeholder="SEC…（机器人安全设置选「加签」才需要）" autocomplete="off" style="flex:1;min-width:130px;font:inherit;font-size:12.5px;padding:7px 10px;border:1px solid var(--border);border-radius:9px;background:var(--surface);color:var(--text)"></div>
+      <div class="s-item"><span class="s-lbl">图片上传接口</span>
+        <input id="hwUpload" placeholder="https://work.liuhanze.top/upload" style="flex:1;min-width:150px;font:inherit;font-size:12.5px;padding:7px 10px;border:1px solid var(--border);border-radius:9px;background:var(--surface);color:var(--text)"></div>
+      <div class="s-item"><span class="s-lbl">上传密钥</span>
+        <input id="hwUploadKey" type="password" placeholder="与上传服务的 UPLOAD_KEY 一致" autocomplete="off" style="flex:1;min-width:130px;font:inherit;font-size:12.5px;padding:7px 10px;border:1px solid var(--border);border-radius:9px;background:var(--surface);color:var(--text)"></div>
+      <div class="s-item"><button class="s-btn" id="hwSaveCfg">保存配置</button><button class="s-btn" id="hwNow">立即提交今日作业</button><span class="s-val" id="hwStatus">未配置</span></div>
+    </div>
+    <div class="s-group">
       <h3>关于</h3>
-      <div class="s-item"><span class="s-lbl">轻白板 <b id="stVer">v2.9.7</b></span></div>
+      <div class="s-item"><span class="s-lbl">轻白板 <b id="stVer">v2.10.0</b></span></div>
       <div class="s-item"><span class="s-lbl">作者</span><span class="s-val">liuhanze</span></div>
       <div class="s-item"><span class="s-lbl">GitHub 主页</span><span class="s-val"><a id="stGithub" href="#">github.com/liuhanze2012</a></span></div>
     </div>
@@ -465,6 +492,11 @@
       <li><kbd>PageUp</kbd> / <kbd>PageDown</kbd> 切换上一 / 下一画布</li>
       <li><b>AI 思维导图</b>：菜单里点「AI 思维导图」，自动识别当前画布内容并生成思维导图，导出 <b>PNG + XMind</b> 两个文件到桌面；进度显示在右下角（免费额度：每天 20 次）；首次使用需在设置中填写一次 AI 服务 Key</li>
       <li><b>时钟</b>：右上角显示当前时间，点击切换日期+时间 / 隐藏；隐藏后可在菜单「时钟显示」恢复</li>
+    </ul>
+    <h3>隐私与作业</h3>
+    <ul>
+      <li><b>摄像头 / 麦克风指示</b>：右上角时钟下方，<b>黄点</b>表示有程序正在使用摄像头，<b>绿点</b>表示正在使用麦克风；无占用时不显示。数据来自 Windows 隐私记录，只读本机注册表，不联网、不弹窗</li>
+      <li><b>今日作业</b>：设置 →「今日作业」里填钉钉群机器人 Webhook（和作业图片上传接口），即可「立即提交」或按设定的时间<b>每天自动提交</b>；提交内容是选定那一页白板的截图</li>
     </ul>
     <h3>触摸手势</h3>
     <ul>
@@ -502,7 +534,8 @@ const SHAPE_TOOLS = ['line','arrow','rect','ellipse','triangle'];
 const LS_BOARD='lite-whiteboard:board', LS_PREFS='lite-whiteboard:prefs',
       LS_HINT='lite-whiteboard:hinted', LS_SAVEPATH='lite-whiteboard:savePath',
       LS_LASTDAY='lite-whiteboard:lastDay',
-      LS_FLOAT='lite-whiteboard:float';
+      LS_FLOAT='lite-whiteboard:float',
+      LS_HW='lite-whiteboard:homework';
 const MIN_SCALE=0.01, MAX_SCALE=8;   /* 缩放下限 1%（可无限缩小），上限 800% */
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -1747,10 +1780,13 @@ function aiProgress(pct, text, isErr){
 }
 function aiProgressHide(){ $('#aiProgress').classList.add('hidden'); }
 
-/* 离屏重绘当前画布（只含笔迹，无选框/光标 UI），返回 PNG dataURL */
-function renderBoardToPNG(){
+/* 离屏重绘指定画布（只含笔迹，无选框/光标 UI），返回 PNG dataURL */
+function renderBoardToPNG(board){
+  const bd = board || { strokes: strokes, canvasColor: canvasColor };
+  const bStrokes = bd.strokes || [];
+  const bColor = bd.canvasColor || '#ffffff';
   let bb=null;
-  for(const s of strokes){
+  for(const s of bStrokes){
     const b=strokeBBox(s);
     if(!bb) bb=b; else bb={minx:Math.min(bb.minx,b.minx),miny:Math.min(bb.miny,b.miny),maxx:Math.max(bb.maxx,b.maxx),maxy:Math.max(bb.maxy,b.maxy)};
   }
@@ -1761,11 +1797,11 @@ function renderBoardToPNG(){
   const c=document.createElement('canvas');
   c.width=Math.max(1,Math.round(w*k)); c.height=Math.max(1,Math.round(h*k));
   const g=c.getContext('2d');
-  g.fillStyle=canvasColor; g.fillRect(0,0,c.width,c.height);
+  g.fillStyle=bColor; g.fillRect(0,0,c.width,c.height);
   g.save();
   g.translate(pad*k-bb.minx*k, pad*k-bb.miny*k);
   g.scale(k,k);
-  for(const s of strokes) drawStroke(s, g);
+  for(const s of bStrokes) drawStroke(s, g);
   g.restore();
   return c.toDataURL('image/png');
 }
@@ -2630,12 +2666,13 @@ function bindMenu(){
 
 /* ---- 设置面板 ---- */
 function openSettingsPanel(){
-  syncFloatBtn(); syncAiKeyUI(); syncPickSettingsUI();
+  syncFloatBtn(); syncAiKeyUI(); syncPickSettingsUI(); hwSyncUI();
   $('#settingsModal').classList.remove('hidden');
 }
 function bindSettings(){
   const modal=$('#settingsModal');
   const close=()=>modal.classList.add('hidden');
+  bindHomeworkSettings();
   $('#settingsClose').addEventListener('click', close);
   modal.addEventListener('click', e=>{ if(e.target===modal) close(); });
   $('#stAutoSave').addEventListener('click', ()=>{
@@ -2859,7 +2896,7 @@ $('#textSize').value=textSize; $('#textSizeVal').textContent=textSize;
 syncSaveIntervalUI();
 setToolbarCollapsed(toolbarCollapsed);
 if(TAURI) tauriFullscreen = true;   // 启动即全屏（tauri.conf.json 已配置 fullscreen）
-$('#verTag').textContent = TAURI ? '桌面版 v2.9.7' : '网页版 v2.9.7';
+$('#verTag').textContent = TAURI ? '桌面版 v2.10.0' : '网页版 v2.10.0';
 
 /* 初始化画布（多画布，自动兼容旧版单画布数据） */
 boards = [freshBoard()];
@@ -2881,6 +2918,11 @@ if(TAURI) rolloverIfNeeded('startup');
 setInterval(()=>{ if(TAURI) rolloverIfNeeded('midnight'); }, 60*1000);
 loadPickNames(); syncPickUI();   // 随机点名单（bindClock 已在上方绑定，勿重复绑定）
 
+/* 摄像头/麦克风指示灯轮询；作业定时提交检查（每 30 秒） */
+startMediaWatch();
+hwEnsure(); hwSyncUI();
+setInterval(hwTick, 30 * 1000);
+
 /* 首次使用提示 */
 try{
   if(!localStorage.getItem(LS_HINT)){
@@ -2888,6 +2930,184 @@ try{
     localStorage.setItem(LS_HINT,'1');
   }
 }catch(_){}
+
+/* ==================== 摄像头 / 麦克风占用指示 ====================
+   后端读注册表 ConsentStore 判断设备是否正被使用，前端每 1.5 秒轮询。
+   黄点=摄像头，绿点=麦克风；没有占用就整组隐藏。 */
+var mediaWatchTimer = null;
+
+function paintMediaDots(u){
+  const cam=$('#camDot'), mic=$('#micDot'), wrap=$('#mediaDots');
+  if(!cam || !mic || !wrap) return;
+  const c = !!(u && u.camera), m = !!(u && u.mic);
+  cam.style.display = c ? 'block' : 'none';
+  mic.style.display = m ? 'block' : 'none';
+  wrap.classList.toggle('hidden', !(c||m));
+  const tip=[];
+  if(c) tip.push('摄像头正在被使用');
+  if(m) tip.push('麦克风正在被使用');
+  wrap.title = tip.join(' · ');
+}
+async function pollMediaOnce(){
+  if(!TAURI) return;
+  try{ paintMediaDots(await TAURI.core.invoke('media_usage')); }catch(_){}
+}
+function startMediaWatch(){
+  if(!TAURI || mediaWatchTimer) return;
+  pollMediaOnce();
+  mediaWatchTimer = setInterval(pollMediaOnce, 1500);
+}
+
+/* ==================== 今日作业：导出 → 上传 → 发钉钉 ==================== */
+const HW_DEFAULT = { board:-1, time:'', on:false, webhook:'', secret:'',
+                     upload:'https://work.liuhanze.top/upload', uploadKey:'', lastSent:'' };
+var hwCfg = null;
+
+function hwLoad(){
+  try{ hwCfg = Object.assign({}, HW_DEFAULT, JSON.parse(localStorage.getItem(LS_HW)||'{}')); }
+  catch(_){ hwCfg = Object.assign({}, HW_DEFAULT); }
+  return hwCfg;
+}
+function hwEnsure(){ return hwCfg || hwLoad(); }
+function hwPersist(){ try{ localStorage.setItem(LS_HW, JSON.stringify(hwCfg)); }catch(_){} }
+function hwStatus(t){ const el=$('#hwStatus'); if(el) el.textContent = t; }
+
+function hwSyncBoardOptions(){
+  const sel=$('#hwBoardSel'); if(!sel) return;
+  let html='<option value="-1">当前画布</option>';
+  boards.forEach((b,i)=>{
+    html += '<option value="'+i+'">第 '+(i+1)+' 页'+(i===activeBoard?'（当前）':'')+(b.strokes&&b.strokes.length?'':' ·空')+'</option>';
+  });
+  sel.innerHTML = html;
+  const v = (hwCfg.board>=0 && hwCfg.board<boards.length) ? hwCfg.board : -1;
+  sel.value = String(v);
+}
+function hwSyncUI(){
+  hwEnsure();
+  if(!$('#hwWebhook')) return;
+  hwSyncBoardOptions();
+  $('#hwTime').value       = hwCfg.time || '';
+  $('#hwWebhook').value    = hwCfg.webhook || '';
+  $('#hwSecret').value     = hwCfg.secret || '';
+  $('#hwUpload').value     = hwCfg.upload || HW_DEFAULT.upload;
+  $('#hwUploadKey').value  = hwCfg.uploadKey || '';
+  $('#hwToggle').textContent = hwCfg.on ? '已开启' : '未开启';
+  const ready = !!(hwCfg.webhook && hwCfg.upload);
+  hwStatus(!ready ? '未配置'
+      : (hwCfg.on && hwCfg.time ? ('每天 ' + hwCfg.time + ' 自动提交') : '已就绪 · 可手动提交'));
+}
+function hwSave(){
+  hwEnsure();
+  hwCfg.board     = +($('#hwBoardSel').value || -1);
+  hwCfg.time      = $('#hwTime').value || '';
+  hwCfg.webhook   = $('#hwWebhook').value.trim();
+  hwCfg.secret    = $('#hwSecret').value.trim();
+  hwCfg.upload    = $('#hwUpload').value.trim();
+  hwCfg.uploadKey = $('#hwUploadKey').value.trim();
+  hwPersist();
+  hwSyncUI();
+}
+
+/* 钉钉「加签」：HMAC-SHA256(secret, timestamp+"\n"+secret) → base64 → urlencode */
+async function hwDingSign(secret){
+  const ts = Date.now();
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret),
+    { name:'HMAC', hash:'SHA-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(ts + '\n' + secret));
+  const u8 = new Uint8Array(sig);
+  let bin=''; for(let i=0;i<u8.length;i++) bin += String.fromCharCode(u8[i]);
+  return { ts: ts, sign: encodeURIComponent(btoa(bin)) };
+}
+
+async function hwSubmit(manual){
+  hwEnsure();
+  if(!TAURI){ if(manual) toast('网页版不支持提交作业，请使用桌面版'); return; }
+  const idx = (hwCfg.board>=0 && hwCfg.board<boards.length) ? hwCfg.board : activeBoard;
+  const b = boards[idx];
+  if(!b || !b.strokes.length){ if(manual) toast('第 '+(idx+1)+' 页是空的，没有可提交的内容'); if(!manual) hwStatus('内容为空，跳过'); return; }
+  if(!hwCfg.upload || !hwCfg.webhook){ hwStatus('未配置'); if(manual) toast('请先填写「图片上传接口」和「钉钉 Webhook」'); return; }
+  const png = renderBoardToPNG(b);
+  if(!png){ if(manual) toast('这一页还没有内容'); return; }
+
+  const date = todayStr();
+  const shortDate = date.slice(5).replace('-','月') + '日';
+  hwStatus('正在上传图片…');
+  if(manual) toast('正在提交今日作业…');
+
+  /* 1) 上传 PNG，换取公网图片地址 */
+  let imgUrl='';
+  try{
+    const res = await TAURI.core.invoke('http_post_json', {
+      url: hwCfg.upload,
+      body: { key: hwCfg.uploadKey || '', name: 'homework-'+date+'.png', data: String(png).split(',')[1] || '' },
+      bearer: null
+    });
+    let j={}; try{ j = JSON.parse(res); }catch(_){}
+    imgUrl = j.url || (j.data && j.data.url) || '';
+    if(!imgUrl) throw new Error('上传接口未返回 url 字段');
+  }catch(e){
+    hwStatus('上传失败');
+    toast('图片上传失败：' + fmtErr(e), 6000);
+    return;
+  }
+
+  /* 2) 发钉钉群（markdown 内嵌图片 + 原图链接） */
+  hwStatus('正在发到钉钉…');
+  try{
+    let hook = hwCfg.webhook;
+    if(hwCfg.secret){
+      const s = await hwDingSign(hwCfg.secret);
+      hook += (hook.indexOf('?')>=0 ? '&' : '?') + 'timestamp=' + s.ts + '&sign=' + s.sign;
+    }
+    const text = '### 今日作业 · '+shortDate+'\n\n![今日作业白板]('+imgUrl+')\n\n[查看原图]('+imgUrl+')';
+    const res = await TAURI.core.invoke('http_post_json', {
+      url: hook,
+      body: { msgtype:'markdown', markdown:{ title:'今日作业 '+shortDate, text: text } },
+      bearer: null
+    });
+    let j={}; try{ j = JSON.parse(res); }catch(_){}
+    if(j && typeof j.errcode === 'number' && j.errcode !== 0)
+      throw new Error((j.errmsg || '钉钉返回错误') + '（errcode ' + j.errcode + '）');
+  }catch(e){
+    hwStatus('钉钉发送失败');
+    toast('钉钉发送失败：' + fmtErr(e), 7000);
+    return;
+  }
+
+  const p = n => String(n).padStart(2,'0');
+  const now = new Date();
+  hwCfg.lastSent = todayStr() + ' ' + p(now.getHours()) + ':' + p(now.getMinutes());
+  hwPersist();
+  hwStatus('已提交 · ' + hwCfg.lastSent);
+  toast('今日作业已发送到钉钉群 ✓', 5000);
+}
+
+/* 定时器：每 30 秒看一次是否到点；同一分钟失败会重试，当天成功后不再重复 */
+function hwTick(){
+  if(!hwCfg || !hwCfg.on || !hwCfg.time) return;
+  const p = n => String(n).padStart(2,'0');
+  const now = new Date();
+  const hm = p(now.getHours()) + ':' + p(now.getMinutes());
+  if(hm !== hwCfg.time) return;
+  if(hwCfg.lastSent && hwCfg.lastSent.slice(0,10) === todayStr()) return;
+  hwSubmit(false);
+}
+
+function bindHomeworkSettings(){
+  hwEnsure();
+  if(!$('#hwWebhook') || $('#hwWebhook').dataset.bound) return;
+  $('#hwWebhook').dataset.bound = '1';
+  $('#hwSaveCfg').addEventListener('click', ()=>{ hwSave(); toast('作业提交配置已保存'); });
+  $('#hwNow').addEventListener('click', ()=>{ hwSave(); hwSubmit(true); });
+  $('#hwToggle').addEventListener('click', ()=>{
+    hwEnsure();
+    if(!$('#hwTime').value){ toast('先选一个定时时间'); return; }
+    hwCfg.on = !hwCfg.on;
+    hwSave();
+    toast(hwCfg.on ? ('已开启：每天 ' + hwCfg.time + ' 自动提交作业') : '已关闭定时提交');
+  });
+  hwSyncUI();
+}
 
 /* 退出/切后台时立即保存（JSON 文件平时也已实时写入） */
 window.addEventListener('pagehide', ()=>{ saveLocalNow(); writeFileNow(); });

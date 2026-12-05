@@ -1,0 +1,17 @@
+name = "wb-homework"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+
+# 作业图片存放桶（与 file-drop 的桶分开，避免其 24 小时清理规则误删作业）
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "wb-homework"
+
+[vars]
+PUBLIC_BASE = "https://work.liuhanze.top"
+MAX_BYTES = "8388608"
+
+# 把子域绑到本 Worker（liuhanze.top 需在本账号的 Cloudflare 下）
+routes = [
+  { pattern = "work.liuhanze.top/*", zone_name = "liuhanze.top" }
+]

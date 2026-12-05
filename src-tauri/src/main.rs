@@ -879,6 +879,147 @@ mod ink_feedback {
     pub fn restore_at_exit() {}
 }
 
+/* ==================== 摄像头 / 麦克风占用状态 ====================
+   Windows 会在注册表里记录每个应用对敏感设备的访问：
+   HKCU\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\
+     webcam\           （商店应用）
+     webcam\NonPackaged（桌面应用，键名是程序路径的变形）
+   每个子键下有 LastUsedTimeStart / LastUsedTimeStop（FILETIME，8 字节）。
+   **正在使用中**的特征是 Stop == 0 且 Start > 0；停止后 Stop 会被写成当前时间。
+   只读 HKCU，不需要管理员权限，也不产生任何系统提示。 */
+#[cfg(windows)]
+mod media_watch {
+    use windows::core::{PCWSTR, PWSTR};
+    use windows::Win32::System::Registry::*;
+
+    fn wide(s: &str) -> Vec<u16> { s.encode_utf16().chain(std::iter::once(0)).collect() }
+
+    /* 读子键中的 QWORD 值 */
+    unsafe fn read_qword(hk: HKEY, name: &str) -> Option<u64> {
+        let vn = wide(name);
+        let mut buf = [0u8; 8];
+        let mut sz: u32 = 8;
+        let mut typ = REG_VALUE_TYPE::default();
+        let q = RegQueryValueExW(hk, PCWSTR(vn.as_ptr()), None, Some(&mut typ),
+            Some(buf.as_mut_ptr()), Some(&mut sz));
+        if q.0 != 0 || sz < 8 { return None; }
+        Some(u64::from_le_bytes(buf))
+    }
+
+    /* 该分支下是否存在「正在使用」的子键
+       require_running=true 时，还会校验占用进程仍然存活 ——
+       应用崩溃/被强杀时 Windows 不会把 LastUsedTimeStop 写回，注册表会留残影。 */
+    pub fn any_in_use(path: &str, require_running: bool) -> bool {
+        let running = if require_running { running_exe_names() } else { Vec::new() };
+        let sub = wide(path);
+        let mut root = HKEY::default();
+        if unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, PCWSTR(sub.as_ptr()), Some(0), KEY_READ, &mut root) }.0 != 0 {
+            return false;
+        }
+        let mut hit = false;
+        let mut i: u32 = 0;
+        loop {
+            let mut name = [0u16; 512];
+            let mut len = name.len() as u32;
+            let r = unsafe {
+                RegEnumKeyExW(root, i, Some(PWSTR(name.as_mut_ptr())), &mut len, None, None, None, None)
+            };
+            if r.0 != 0 { break; }
+            i += 1;
+            let subname = String::from_utf16_lossy(&name[..len as usize]);
+            if require_running && !exe_is_running(&subname, &running) {
+                continue;
+            }
+            let sn = wide(&subname);
+            let mut hk = HKEY::default();
+            if unsafe { RegOpenKeyExW(root, PCWSTR(sn.as_ptr()), Some(0), KEY_READ, &mut hk) }.0 == 0 {
+                let start = unsafe { read_qword(hk, "LastUsedTimeStart") };
+                let stop = unsafe { read_qword(hk, "LastUsedTimeStop") };
+                if matches!((start, stop), (Some(s), Some(t)) if s > 0 && t == 0) { hit = true; }
+                unsafe { let _ = RegCloseKey(hk); }
+            }
+            if hit { break; }
+        }
+        unsafe { let _ = RegCloseKey(root); }
+        hit
+    }
+
+    /* 当前系统里所有进程的 exe 文件名（大写，便于比较） */
+    fn running_exe_names() -> Vec<String> {
+        use windows::Win32::Foundation::CloseHandle;
+        use windows::Win32::System::Diagnostics::ToolHelp::*;
+
+        let mut out = Vec::new();
+        unsafe {
+            let snap = match CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) {
+                Ok(h) => h,
+                Err(_) => return out,
+            };
+            let mut pe = PROCESSENTRY32W {
+                dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+                ..Default::default()
+            };
+            if Process32FirstW(snap, &mut pe).is_ok() {
+                loop {
+                    let n = &pe.szExeFile;
+                    let end = n.iter().position(|&c| c == 0).unwrap_or(n.len());
+                    if end > 0 {
+                        out.push(String::from_utf16_lossy(&n[..end]).to_uppercase());
+                    }
+                    if Process32NextW(snap, &mut pe).is_err() { break; }
+                }
+            }
+            let _ = CloseHandle(snap);
+        }
+        out
+    }
+
+    /* NonPackaged 的键名是程序路径把反斜杠换成 '#'，取最后一段文件名比较 */
+    fn exe_is_running(key_name: &str, running: &[String]) -> bool {
+        let file = key_name.rsplit(|c| c == '#' || c == '\\').next().unwrap_or("");
+        if file.is_empty() { return false; }
+        let file = file.to_uppercase();
+        running.iter().any(|r| *r == file)
+    }
+}
+
+/* 前端每 1.5 秒轮询一次：摄像头 / 麦克风是否正被任何应用使用 */
+#[tauri::command]
+fn media_usage() -> serde_json::Value {
+    #[cfg(windows)]
+    {
+        const BASE: &str = r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore";
+        let camera = media_watch::any_in_use(&format!(r"{}\webcam", BASE), false)
+                  || media_watch::any_in_use(&format!(r"{}\webcam\NonPackaged", BASE), true);
+        let mic    = media_watch::any_in_use(&format!(r"{}\microphone", BASE), false)
+                  || media_watch::any_in_use(&format!(r"{}\microphone\NonPackaged", BASE), true);
+        serde_json::json!({ "camera": camera, "mic": mic })
+    }
+    #[cfg(not(windows))]
+    { serde_json::json!({ "camera": false, "mic": false }) }
+}
+
+/* 通用 JSON POST：前端拿不到跨域权限的请求都从这里走（上传图片、钉钉 Webhook） */
+#[tauri::command]
+async fn http_post_json(url: String, body: serde_json::Value, bearer: Option<String>) -> Result<String, String> {
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(90))
+        .build()
+        .map_err(|e| format!("初始化网络失败：{}", e))?;
+    let mut req = client.post(&url).json(&body);
+    if let Some(t) = bearer {
+        if !t.is_empty() { req = req.bearer_auth(t); }
+    }
+    let resp = req.send().await.map_err(|e| format!("网络请求失败：{}", e))?;
+    let status = resp.status();
+    let text = resp.text().await.map_err(|e| format!("读取响应失败：{}", e))?;
+    if !status.is_success() {
+        let head: String = text.chars().take(300).collect();
+        return Err(format!("HTTP {}：{}", status.as_u16(), head));
+    }
+    Ok(text)
+}
+
 fn main() {
     ink_feedback::suppress_at_startup();   // 运行期间隐藏系统笔迹反馈，退出时还原
     let app = tauri::Builder::default()
@@ -906,7 +1047,9 @@ fn main() {
             enter_annotation,
             annotation_tool,
             annotation_clear,
-            exit_annotation
+            exit_annotation,
+            media_usage,
+            http_post_json
         ])
         .build(tauri::generate_context!())
         .expect("轻白板启动失败");

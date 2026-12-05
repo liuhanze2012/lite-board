@@ -1,7 +1,7 @@
 {
   "name": "lite-board",
   "private": true,
-  "version": "2.9.7",
+  "version": "2.10.0",
   "scripts": {
     "tauri": "tauri",
     "build": "npm run tauri build -- --no-bundle && node copy-exe.js"
