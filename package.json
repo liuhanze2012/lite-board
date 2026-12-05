@@ -1,0 +1,12 @@
+{
+  "name": "lite-board",
+  "private": true,
+  "version": "2.9.7",
+  "scripts": {
+    "tauri": "tauri",
+    "build": "npm run tauri build -- --no-bundle && node copy-exe.js"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}
