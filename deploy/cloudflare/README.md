@@ -41,15 +41,43 @@ GET /f/<key>
 
 ```bash
 cd deploy/cloudflare
-npm i -g wrangler            # 或 npx wrangler
-wrangler login               # 浏览器授权
+export CLOUDFLARE_API_TOKEN=你的令牌      # Windows: set CLOUDFLARE_API_TOKEN=...
+export CLOUDFLARE_ACCOUNT_ID=你的账户ID
 
-wrangler r2 bucket create wb-homework
-wrangler secret put UPLOAD_KEY   # 自己设一个长随机串，白板端「上传密钥」填同一个
-wrangler deploy
+npx wrangler r2 bucket create wb-homework
+npx wrangler secret put UPLOAD_KEY        # 自己设一个长随机串，白板端「上传密钥」填同一个
+npx wrangler deploy
 ```
 
-`wrangler.toml` 里已经把 `work.liuhanze.top/*` 绑到该 Worker，前提是 `liuhanze.top` 这个 zone 在你的 Cloudflare 账号下。
+`wrangler.toml` 里已经把 `work.liuhanze.top/*` 绑到该 Worker。
+
+### 两个必须知道的坑
+
+**1. DNS 记录要先建。** 路由写成 `work.liuhanze.top/*` 之后，这个主机名必须有一条 **代理状态为开启（橙色云）** 的 DNS 记录，否则请求根本到不了 Worker。推荐直接用不指向任何真实主机的占位地址：
+
+| 类型 | 名称 | 内容 | 代理 |
+|---|---|---|---|
+| A | work | `192.0.2.1` | 开启 |
+| AAAA | work | `100::` | 开启 |
+
+开了代理后，IP 是多少无所谓——流量都会由 Cloudflare 边缘接管。
+
+**2. `routes` 必须写在所有 `[table]` 之前。** TOML 里 `routes = [...]` 如果跟在 `[vars]` 后面，会被归进 `[vars]` 变成普通环境变量——部署不会报错，但路由**静默不生效**（表现为"部署成功但域名访问不通"）。
+
+### 本地自测（不需要 DNS）
+
+```bash
+npx wrangler dev --port 8788          # 本地跑起来
+echo "UPLOAD_KEY=你的密钥" > .dev.vars  # 本地 dev 不读线上的 secret
+```
+
+然后 POST `http://127.0.0.1:8788/upload`。`.dev.vars` 已在 `.gitignore` 里，不会提交。
+
+如果只是 DNS 还没生效、想验证线上 Worker，可以直连 Cloudflare 边缘 IP 并指定 SNI（Node 的 `https.request` 支持 `servername`），这样完全绕开本地解析缓存：
+
+```js
+https.request({ host: '104.21.11.49', servername: 'work.liuhanze.top', path: '/upload', method: 'POST', ... })
+```
 
 ## 说明
 

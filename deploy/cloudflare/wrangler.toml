@@ -2,6 +2,14 @@ name = "wb-homework"
 main = "src/index.js"
 compatibility_date = "2025-01-01"
 
+# 保留 workers.dev 入口：自定义域名 DNS 还没配好时可用来验证/临时使用
+workers_dev = true
+
+# 路由必须写在任何 [table] 之前：TOML 里 `routes = ...` 跟在 [vars] 后面会被归进 [vars]
+routes = [
+  { pattern = "work.liuhanze.top/*", zone_name = "liuhanze.top" }
+]
+
 # 作业图片存放桶（与 file-drop 的桶分开，避免其 24 小时清理规则误删作业）
 [[r2_buckets]]
 binding = "BUCKET"
@@ -10,8 +18,3 @@ bucket_name = "wb-homework"
 [vars]
 PUBLIC_BASE = "https://work.liuhanze.top"
 MAX_BYTES = "8388608"
-
-# 把子域绑到本 Worker（liuhanze.top 需在本账号的 Cloudflare 下）
-routes = [
-  { pattern = "work.liuhanze.top/*", zone_name = "liuhanze.top" }
-]
