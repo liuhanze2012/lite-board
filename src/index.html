@@ -452,11 +452,12 @@
         <input id="hwUpload" placeholder="https://work.liuhanze.top/upload" style="flex:1;min-width:150px;font:inherit;font-size:12.5px;padding:7px 10px;border:1px solid var(--border);border-radius:9px;background:var(--surface);color:var(--text)"></div>
       <div class="s-item"><span class="s-lbl">上传密钥</span>
         <input id="hwUploadKey" type="password" placeholder="与上传服务的 UPLOAD_KEY 一致" autocomplete="off" style="flex:1;min-width:130px;font:inherit;font-size:12.5px;padding:7px 10px;border:1px solid var(--border);border-radius:9px;background:var(--surface);color:var(--text)"></div>
-      <div class="s-item"><button class="s-btn" id="hwSaveCfg">保存配置</button><button class="s-btn" id="hwNow">立即提交今日作业</button><span class="s-val" id="hwStatus">未配置</span></div>
+      <div class="s-item"><button class="s-btn" id="hwSaveCfg">保存配置</button><button class="s-btn" id="hwNow">立即提交今日作业</button><button class="s-btn" id="hwCopy">复制图片</button><span class="s-val" id="hwStatus">未配置</span></div>
+      <div class="s-item"><span class="s-sub">「复制图片」把这一页的截图放进剪贴板，到钉钉 / 微信聊天框按 Ctrl+V 就能直接发送——群机器人用不了时用这个，不需要任何群权限</span></div>
     </div>
     <div class="s-group">
       <h3>关于</h3>
-      <div class="s-item"><span class="s-lbl">轻白板 <b id="stVer">v2.10.0</b></span></div>
+      <div class="s-item"><span class="s-lbl">轻白板 <b id="stVer">v2.10.1</b></span></div>
       <div class="s-item"><span class="s-lbl">作者</span><span class="s-val">liuhanze</span></div>
       <div class="s-item"><span class="s-lbl">GitHub 主页</span><span class="s-val"><a id="stGithub" href="#">github.com/liuhanze2012</a></span></div>
     </div>
@@ -496,7 +497,7 @@
     <h3>隐私与作业</h3>
     <ul>
       <li><b>摄像头 / 麦克风指示</b>：右上角时钟下方，<b>黄点</b>表示有程序正在使用摄像头，<b>绿点</b>表示正在使用麦克风；无占用时不显示。数据来自 Windows 隐私记录，只读本机注册表，不联网、不弹窗</li>
-      <li><b>今日作业</b>：设置 →「今日作业」里填钉钉群机器人 Webhook（和作业图片上传接口），即可「立即提交」或按设定的时间<b>每天自动提交</b>；提交内容是选定那一页白板的截图</li>
+      <li><b>今日作业</b>：设置 →「今日作业」里填钉钉群机器人 Webhook（和作业图片上传接口），即可「立即提交」或按设定的时间<b>每天自动提交</b>；提交内容是选定那一页白板的截图。群里加不了机器人时，用「复制图片」——截图会放进剪贴板，到聊天框按 <kbd>Ctrl+V</kbd> 直接发送，不需要任何群权限</li>
     </ul>
     <h3>触摸手势</h3>
     <ul>
@@ -2896,7 +2897,7 @@ $('#textSize').value=textSize; $('#textSizeVal').textContent=textSize;
 syncSaveIntervalUI();
 setToolbarCollapsed(toolbarCollapsed);
 if(TAURI) tauriFullscreen = true;   // 启动即全屏（tauri.conf.json 已配置 fullscreen）
-$('#verTag').textContent = TAURI ? '桌面版 v2.10.0' : '网页版 v2.10.0';
+$('#verTag').textContent = TAURI ? '桌面版 v2.10.1' : '网页版 v2.10.1';
 
 /* 初始化画布（多画布，自动兼容旧版单画布数据） */
 boards = [freshBoard()];
@@ -3025,7 +3026,11 @@ async function hwSubmit(manual){
   const idx = (hwCfg.board>=0 && hwCfg.board<boards.length) ? hwCfg.board : activeBoard;
   const b = boards[idx];
   if(!b || !b.strokes.length){ if(manual) toast('第 '+(idx+1)+' 页是空的，没有可提交的内容'); if(!manual) hwStatus('内容为空，跳过'); return; }
-  if(!hwCfg.upload || !hwCfg.webhook){ hwStatus('未配置'); if(manual) toast('请先填写「图片上传接口」和「钉钉 Webhook」'); return; }
+  if(!hwCfg.upload || !hwCfg.webhook){
+    if(manual){ toast('未配置机器人或上传接口，改为复制到剪贴板'); hwCopyImage(true); }
+    else hwStatus('未配置');
+    return;
+  }
   const png = renderBoardToPNG(b);
   if(!png){ if(manual) toast('这一页还没有内容'); return; }
 
@@ -3082,6 +3087,26 @@ async function hwSubmit(manual){
   toast('今日作业已发送到钉钉群 ✓', 5000);
 }
 
+/* 无群机器人时的兜底：把这一页截图塞进剪贴板，去聊天框 Ctrl+V 即可发送 */
+async function hwCopyImage(manual){
+  hwEnsure();
+  if(!TAURI){ if(manual) toast('网页版不支持，请使用桌面版'); return; }
+  const idx = (hwCfg.board>=0 && hwCfg.board<boards.length) ? hwCfg.board : activeBoard;
+  const b = boards[idx];
+  if(!b || !b.strokes.length){ if(manual) toast('第 '+(idx+1)+' 页是空的，没有可复制的内容'); return; }
+  const png = renderBoardToPNG(b);
+  if(!png){ if(manual) toast('这一页还没有内容'); return; }
+  const name = '轻白板作业-'+todayStr()+'.png';
+  try{
+    await TAURI.core.invoke('copy_png_to_clipboard', { data: String(png).split(',')[1] || '', name: name });
+    hwStatus('已复制 · 到聊天框按 Ctrl+V 发送');
+    toast('作业图已复制到剪贴板 · 到钉钉群聊天框按 Ctrl+V 即可发送 ✓', 6000);
+  }catch(e){
+    hwStatus('复制失败');
+    toast('复制到剪贴板失败：' + fmtErr(e), 6000);
+  }
+}
+
 /* 定时器：每 30 秒看一次是否到点；同一分钟失败会重试，当天成功后不再重复 */
 function hwTick(){
   if(!hwCfg || !hwCfg.on || !hwCfg.time) return;
@@ -3099,6 +3124,7 @@ function bindHomeworkSettings(){
   $('#hwWebhook').dataset.bound = '1';
   $('#hwSaveCfg').addEventListener('click', ()=>{ hwSave(); toast('作业提交配置已保存'); });
   $('#hwNow').addEventListener('click', ()=>{ hwSave(); hwSubmit(true); });
+  $('#hwCopy').addEventListener('click', ()=>{ hwSave(); hwCopyImage(true); });
   $('#hwToggle').addEventListener('click', ()=>{
     hwEnsure();
     if(!$('#hwTime').value){ toast('先选一个定时时间'); return; }
