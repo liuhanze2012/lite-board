@@ -544,7 +544,7 @@
     </div>
     <div class="s-group">
       <h3>关于</h3>
-      <div class="s-item"><span class="s-lbl">轻白板 <b id="stVer">v2.11.0</b></span></div>
+      <div class="s-item"><span class="s-lbl">轻白板 <b id="stVer">v2.11.1</b></span></div>
       <div class="s-item"><span class="s-lbl">作者</span><span class="s-val">liuhanze</span></div>
       <div class="s-item"><span class="s-lbl">GitHub 主页</span><span class="s-val"><a id="stGithub" href="#">github.com/liuhanze2012</a></span></div>
     </div>
@@ -624,7 +624,8 @@ const LS_BOARD='lite-whiteboard:board', LS_PREFS='lite-whiteboard:prefs',
       LS_HINT='lite-whiteboard:hinted', LS_SAVEPATH='lite-whiteboard:savePath',
       LS_LASTDAY='lite-whiteboard:lastDay',
       LS_FLOAT='lite-whiteboard:float',
-      LS_HW='lite-whiteboard:homework';
+      LS_HW='lite-whiteboard:homework',
+      LS_TBPOS='lite-whiteboard:tbpos', LS_TBORDER='lite-whiteboard:tborder';
 const MIN_SCALE=0.01, MAX_SCALE=8;   /* 缩放下限 1%（可无限缩小），上限 800% */
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -2996,7 +2997,7 @@ $('#textSize').value=textSize; $('#textSizeVal').textContent=textSize;
 syncSaveIntervalUI();
 setToolbarCollapsed(toolbarCollapsed);
 if(TAURI) tauriFullscreen = true;   // 启动即全屏（tauri.conf.json 已配置 fullscreen）
-$('#verTag').textContent = TAURI ? '桌面版 v2.11.0' : '网页版 v2.11.0';
+$('#verTag').textContent = TAURI ? '桌面版 v2.11.1' : '网页版 v2.11.1';
 
 /* 初始化画布（多画布，自动兼容旧版单画布数据） */
 boards = [freshBoard()];
@@ -3072,7 +3073,7 @@ function startMediaWatch(){
 }
 
 /* ==================== 工具栏：位置（左/底）与按钮自定义排序 ==================== */
-const LS_TBPOS='lite-whiteboard:tbpos', LS_TBORDER='lite-whiteboard:tborder';
+/* 存储键 LS_TBPOS / LS_TBORDER 已统一在文件顶部的 LS_* 常量区声明 */
 var toolbarPos = 'bottom';
 var tbDefaultOrder = null;      // 首次加载时的原始顺序，用于「恢复默认」
 
@@ -3186,13 +3187,18 @@ function bindToolbarSettings(){
 }
 
 /* ==================== 今日作业：导出 → 上传 → 发钉钉 ==================== */
-const HW_DEFAULT = { board:-1, time:'', on:false, webhook:'', secret:'',
-                     upload:'https://hw.liuhanze.top/upload', uploadKey:'', lastSent:'' };
+/* 作业配置默认值。用函数返回而不是 const：
+   bindSettings() 在主脚本靠前的位置就会调用 hwLoad()，
+   若这里用 const，会撞上 TDZ（Cannot access 'HW_DEFAULT' before initialization）。 */
+function hwDefaults(){
+  return { board:-1, time:'', on:false, webhook:'', secret:'',
+           upload:'https://hw.liuhanze.top/upload', uploadKey:'', lastSent:'' };
+}
 var hwCfg = null;
 
 function hwLoad(){
-  try{ hwCfg = Object.assign({}, HW_DEFAULT, JSON.parse(localStorage.getItem(LS_HW)||'{}')); }
-  catch(_){ hwCfg = Object.assign({}, HW_DEFAULT); }
+  try{ hwCfg = Object.assign({}, hwDefaults(), JSON.parse(localStorage.getItem(LS_HW)||'{}')); }
+  catch(_){ hwCfg = Object.assign({}, hwDefaults()); }
   return hwCfg;
 }
 function hwEnsure(){ return hwCfg || hwLoad(); }
@@ -3216,7 +3222,7 @@ function hwSyncUI(){
   $('#hwTime').value       = hwCfg.time || '';
   $('#hwWebhook').value    = hwCfg.webhook || '';
   $('#hwSecret').value     = hwCfg.secret || '';
-  $('#hwUpload').value     = hwCfg.upload || HW_DEFAULT.upload;
+  $('#hwUpload').value     = hwCfg.upload || hwDefaults().upload;
   $('#hwUploadKey').value  = hwCfg.uploadKey || '';
   $('#hwToggle').textContent = hwCfg.on ? '已开启' : '未开启';
   const ready = !!(hwCfg.webhook && hwCfg.upload);
