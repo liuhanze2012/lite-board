@@ -260,7 +260,43 @@
     <div class="sp-dots"><i></i><i></i><i></i></div>
   </div>
 </div>
-<script>window.addEventListener('error',function(e){var d=document.createElement('div');d.style.cssText='position:fixed;bottom:0;left:0;right:0;z-index:99999;background:#c00;color:#fff;font:13px monospace;padding:6px;white-space:pre-wrap';d.textContent='JSERR: '+(e.message||e.error)+' @line '+(e.lineno||'?');document.body.appendChild(d);});window.addEventListener('unhandledrejection',function(e){var d=document.createElement('div');d.style.cssText='position:fixed;bottom:32px;left:0;right:0;z-index:99999;background:#a00;color:#fff;font:13px monospace;padding:6px';d.textContent='REJ: '+e.reason;document.body.appendChild(d);});</script>
+<script>
+/* 运行期报错横幅（调试用）：带文件:行号，可复制、可关闭，同一错误只弹一次 */
+(function(){
+  var seen={};
+  function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;'); }
+  function show(kind,msg,src,line,col,stack){
+    var key=kind+'|'+msg+'|'+line;
+    if(seen[key]) return; seen[key]=1;
+    var box=document.createElement('div');
+    box.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#b3261e;color:#fff;font:12.5px/1.5 ui-monospace,Consolas,monospace;padding:9px 12px;display:flex;gap:10px;align-items:flex-start;box-shadow:0 -2px 12px rgba(0,0,0,.25)';
+    var txt=document.createElement('div');
+    txt.style.cssText='flex:1;white-space:pre-wrap;word-break:break-word';
+    var where=(src||'?').split('/').pop()+':'+(line||'?')+(col?':'+col:'');
+    txt.textContent=kind+': '+msg+'  【'+where+'】';
+    var detail=['['+kind+'] '+msg, '位置: '+where, '文件: '+(src||'?')].join('\n') + (stack ? '\n\n'+stack : '');
+    var cp=document.createElement('button');
+    cp.textContent='复制';
+    cp.style.cssText='flex:none;border:none;border-radius:8px;padding:4px 10px;font:inherit;cursor:pointer;background:rgba(255,255,255,.22);color:#fff';
+    cp.onclick=function(){
+      try{ navigator.clipboard.writeText(detail); cp.textContent='已复制'; }
+      catch(_){ window.prompt('复制下面内容：', detail); }
+    };
+    var x=document.createElement('button');
+    x.textContent='✕';
+    x.style.cssText=cp.style.cssText+'padding:4px 9px';
+    x.onclick=function(){ box.remove(); };
+    box.appendChild(txt); box.appendChild(cp); box.appendChild(x);
+    document.body.appendChild(box);
+  }
+  window.addEventListener('error',function(e){
+    show('JSERR', e.message||String(e.error), e.filename, e.lineno, e.colno, e.error&&e.error.stack);
+  });
+  window.addEventListener('unhandledrejection',function(e){
+    var r=e.reason; show('PROMISE', (r&&r.message)||String(r), '', '', '', r&&r.stack);
+  });
+})();
+</script>
 <canvas id="board"></canvas>
 
 <!-- 左侧工具栏 -->
@@ -505,7 +541,7 @@
     </div>
     <div class="s-group">
       <h3>关于</h3>
-      <div class="s-item"><span class="s-lbl">轻白板 <b id="stVer">v2.10.1</b></span></div>
+      <div class="s-item"><span class="s-lbl">轻白板 <b id="stVer">v2.11.0</b></span></div>
       <div class="s-item"><span class="s-lbl">作者</span><span class="s-val">liuhanze</span></div>
       <div class="s-item"><span class="s-lbl">GitHub 主页</span><span class="s-val"><a id="stGithub" href="#">github.com/liuhanze2012</a></span></div>
     </div>
@@ -2957,7 +2993,7 @@ $('#textSize').value=textSize; $('#textSizeVal').textContent=textSize;
 syncSaveIntervalUI();
 setToolbarCollapsed(toolbarCollapsed);
 if(TAURI) tauriFullscreen = true;   // 启动即全屏（tauri.conf.json 已配置 fullscreen）
-$('#verTag').textContent = TAURI ? '桌面版 v2.10.1' : '网页版 v2.10.1';
+$('#verTag').textContent = TAURI ? '桌面版 v2.11.0' : '网页版 v2.11.0';
 
 /* 初始化画布（多画布，自动兼容旧版单画布数据） */
 boards = [freshBoard()];

@@ -1,6 +1,6 @@
 [package]
 name = "lite-board"
-version = "2.10.1"
+version = "2.11.0"
 description = "轻白板 - 极简触摸白板"
 authors = ["LiteBoard"]
 edition = "2021"
