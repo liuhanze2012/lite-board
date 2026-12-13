@@ -62,6 +62,37 @@
   #toolbarRestore{position:fixed;left:84px;bottom:84px;width:48px;height:48px;border:1px solid var(--border);border-radius:16px;background:var(--surface);color:var(--icon);cursor:pointer;display:grid;place-items:center;box-shadow:var(--shadow);z-index:30;transition:transform .12s,color .16s;touch-action:manipulation;animation:popIn .2s cubic-bezier(.2,.8,.3,1)}
   #toolbarRestore:hover{color:var(--accent);transform:translateY(-2px)}
   #toolbarRestore:active{transform:scale(.93)}
+
+  /* ==================== 工具栏位置：底部（默认） ====================
+     左侧模式沿用上面的原始定位；底部模式整体旋转为横向胶囊，居中贴底。
+     两种模式共用同一套按钮 DOM，切换只靠 body 上的 tb-bottom 类。 */
+  body.tb-bottom #toolbar{left:50%;top:auto;right:auto;bottom:16px;transform:translateX(-50%);
+    flex-direction:row;align-items:center;gap:2px;padding:6px 8px;border-radius:18px;
+    animation:tbSlideUp .45s .05s cubic-bezier(.2,.8,.2,1) backwards}
+  body.tb-bottom #toolbar .tsep{width:1px;height:22px;margin:0 5px;background:var(--border)}
+  body.tb-bottom #toolbarRestore{left:50%;top:auto;bottom:76px;transform:translateX(-50%)}
+  body.tb-bottom #toolbarRestore:hover{transform:translateX(-50%) translateY(-2px)}
+  body.tb-bottom #toolbarRestore:active{transform:translateX(-50%) scale(.93)}
+  /* 属性面板跟着工具栏走：底部模式下浮在工具栏正上方 */
+  body.tb-bottom #dock{left:50%;top:auto;bottom:82px;transform:translateX(-50%) translateY(12px)}
+  body.tb-bottom #dock.show{transform:translateX(-50%) translateY(0)}
+  @keyframes tbSlideUp{from{opacity:0;transform:translateX(-50%) translateY(16px)}to{opacity:1;transform:translateX(-50%) translateY(0)}}
+
+  /* ==================== 布局编辑模式（自定义按钮位置） ==================== */
+  #layoutBar{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:46;display:flex;align-items:center;gap:10px;
+    padding:8px 10px 8px 16px;background:var(--surface);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow);animation:tbSlideUp .3s ease backwards}
+  #layoutBar .lb-title{font-size:13px;color:var(--muted);white-space:nowrap}
+  #layoutBar button{border:none;font:inherit;font-size:13px;font-weight:600;padding:8px 14px;border-radius:10px;cursor:pointer;transition:all .14s;touch-action:manipulation}
+  #layoutBar #layoutExit{background:var(--hover);color:var(--text)}
+  #layoutBar #layoutExit:hover{filter:brightness(.96)}
+  #layoutBar #layoutSave{background:var(--accent-grad);color:#fff}
+  #layoutBar #layoutSave:hover{filter:brightness(1.08)}
+  body.edit-layout #toolbar{outline:2px dashed var(--accent);outline-offset:8px}
+  body.edit-layout #toolbar>*{cursor:grab;touch-action:none}
+  body.edit-layout #toolbar>*:active{cursor:grabbing}
+  body.edit-layout #toolbar .tbtn{animation:editBreathe 2.2s ease-in-out infinite}
+  body.edit-layout #toolbar .is-drag{opacity:.45;transform:scale(.92)}
+  @keyframes editBreathe{0%,100%{box-shadow:0 0 0 0 rgba(47,111,237,0)}50%{box-shadow:0 0 0 3px rgba(47,111,237,.16)}}
   /* 文字输入框（画布上的浮动编辑器） */
   #textEditor{position:fixed;z-index:45;margin:0;background:rgba(255,255,255,.02);border:1.5px dashed var(--accent);border-radius:8px;outline:none;resize:none;overflow:hidden;padding:4px 8px;line-height:1.35;font-weight:600;font-family:inherit;white-space:pre;user-select:text;-webkit-user-select:text;box-shadow:0 6px 22px rgba(15,23,42,.14)}
 
@@ -124,10 +155,10 @@
   .mi.danger:hover{background:#fdf2f2}
   .mfoot{display:flex;justify-content:space-between;padding:9px 14px 4px;font-size:11px;color:#a8b1c0}
 
-  /* ==================== 右下角：画布切换 + 缩放 ==================== */
-  #brCorner{position:fixed;right:18px;bottom:18px;display:flex;gap:10px;z-index:30;animation:fadeIn .5s .25s backwards}
+  /* ==================== 右下角：缩放在上，画布切换/加页在下 ==================== */
+  #brCorner{position:fixed;right:18px;bottom:18px;display:flex;flex-direction:column;align-items:flex-end;gap:8px;z-index:30;animation:fadeIn .5s .25s backwards}
   /* AI 思维导图进度卡（右下角，缩放/画布切换器上方） */
-  #aiProgress{position:fixed;right:18px;bottom:66px;width:280px;padding:11px 14px;background:var(--surface);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow);z-index:40;animation:fadeIn .25s ease}
+  #aiProgress{position:fixed;right:18px;bottom:186px;width:280px;padding:11px 14px;background:var(--surface);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow);z-index:40;animation:fadeIn .25s ease}
   #aiProgress .ai-row{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;color:var(--text);margin-bottom:7px;gap:8px}
   #aiProgress .ai-row #aiPct{font-variant-numeric:tabular-nums;color:var(--muted);flex-shrink:0}
   #aiProgress .ai-bar{height:5px;border-radius:3px;background:var(--hover);overflow:hidden}
@@ -375,16 +406,17 @@
     <div class="ai-row"><span id="aiText">准备中…</span><span id="aiPct">0%</span></div>
     <div class="ai-bar"><i id="aiBarFill"></i></div>
   </div>
+  <!-- 缩放（含点击自适应复位）在上；画布切换与「加页」在下 -->
+  <div id="zoomer">
+    <button id="zoomOut" aria-label="缩小" title="缩小">−</button>
+    <span id="zoomPct" title="点击自适应复位视图">100%</span>
+    <button id="zoomIn" aria-label="放大" title="放大">＋</button>
+  </div>
   <div id="boardSwitcher">
     <button id="bPrev" aria-label="上一画布" title="上一画布 (PageUp)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="M15 6l-6 6 6 6"/></svg></button>
     <span id="boardPos" title="查看全部画布">1/1</span>
     <button id="bNext" aria-label="下一画布" title="下一画布 (PageDown)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="M9 6l6 6-6 6"/></svg></button>
     <button id="bAdd" aria-label="新建画布" title="新建画布"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" width="18" height="18"><path d="M12 5v14M5 12h14"/></svg></button>
-  </div>
-  <div id="zoomer">
-    <button id="zoomOut" aria-label="缩小" title="缩小">−</button>
-    <span id="zoomPct" title="点击复位视图">100%</span>
-    <button id="zoomIn" aria-label="放大" title="放大">＋</button>
   </div>
   <button id="fileBtn" aria-label="传文件" title="传文件 · file.liuhanze.top">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M20 16.58A4.5 4.5 0 0 0 17.5 8.5h-1.26A7 7 0 1 0 4 15.9"/><path d="M8 17l4-4 4 4"/><path d="M12 13v8"/></svg>
@@ -398,6 +430,13 @@
 </div>
 
 <div id="toast" role="status"></div>
+
+<!-- 布局编辑模式：顶部保存 / 退出 -->
+<div id="layoutBar" class="hidden">
+  <span class="lb-title">布局编辑 · 拖动按钮调整位置</span>
+  <button id="layoutExit">退出</button>
+  <button id="layoutSave">保存更改</button>
+</div>
 
 <!-- 选区浮动操作条（框选内容上方：复制 / 删除） -->
 <div id="selBar" class="hidden">
@@ -423,6 +462,15 @@
       <div class="s-item"><span class="s-lbl">AI 服务 Key</span>
         <input type="password" id="aiKeyInput" placeholder="sk-…（AI 思维导图用 · 仅存本机）" autocomplete="off" style="flex:1;min-width:130px;font:inherit;font-size:12.5px;padding:7px 10px;border:1px solid var(--border);border-radius:9px;background:var(--surface);color:var(--text)">
         <button class="s-btn" id="stAiKey">保存</button></div>
+    </div>
+    <div class="s-group">
+      <h3>工具栏</h3>
+      <div class="s-item"><span class="s-lbl">位置</span>
+        <span class="swatches" id="tbPosBtns"><button class="chip" data-p="left">左侧</button><button class="chip" data-p="bottom">底部</button></span></div>
+      <div class="s-item"><span class="s-lbl">按钮顺序</span><button class="s-btn" id="tbCustom">自定义位置…</button>
+        <span class="s-sub">进入后可拖动任意按钮换位置，顶部有「保存更改」和「退出」</span></div>
+      <div class="s-item"><button class="s-btn" id="tbReset">恢复默认顺序</button>
+        <span class="s-sub">只重置顺序，位置设置不受影响</span></div>
     </div>
     <div class="s-group">
       <h3>触控</h3>
@@ -471,7 +519,7 @@
     <h2>使用帮助</h2>
     <h3>基本操作</h3>
     <ul>
-      <li>左侧工具栏：<b>选择 / 画笔 / 橡皮擦 / 图形 / 文字</b>，「图片」插入本地图片；点击<b>撤销</b>回退一步</li>
+      <li>工具栏（默认在<b>底部</b>，可在 设置 →「工具栏」切到左侧）：<b>选择 / 画笔 / 橡皮擦 / 图形 / 文字</b>，「图片」插入本地图片；点击<b>撤销</b>回退一步</li>
       <li><b>文字工具</b>：点画布放置文字框即可打字（支持多行），点空白处完成；选择工具<b>双击</b>文字可再次编辑</li>
       <li><b>收起工具栏</b>：点工具栏最下方按钮收起，点左侧上方的小圆钮展开（状态会记住）</li>
       <li><b>窗口</b>：启动自动全屏，按 <kbd>F11</kbd> 可退出/进入全屏；设置键左侧「−」一键最小化</li>
@@ -502,8 +550,9 @@
     <h3>触摸手势</h3>
     <ul>
       <li><b>两指</b>：捏合缩放、拖动平移画布</li>
-      <li><b>三指及以上</b>：自动变为橡皮擦（抬起后恢复原工具）</li>
+      <li><b>三指及以上</b>：判定为多指后自动变成<b>大橡皮</b>，每根手指的橡皮直径跟随该触点的接触面积（贴得越实擦得越宽），抬起后恢复原工具</li>
       <li><b>手掌</b>：整个手掌贴上屏幕即变橡皮擦，擦除范围跟随手掌大小；手写笔书写时手掌自动忽略，不会误擦</li>
+      <li><b>自定义工具栏</b>：设置 →「工具栏」→「自定义位置…」，进入后直接拖动按钮换位置，顶部「保存更改」生效、「退出」放弃；同一处还能把工具栏放到左侧或底部</li>
       <li><b>滚轮</b>：缩放画布；右下角可调整并点击比例复位</li>
     </ul>
     <h3>自动保存</h3>
@@ -799,7 +848,7 @@ function drawEraserIndicators(){
   if(multiErase){   /* 三指/手掌擦除：红色范围圈按每个触点的实际擦除范围显示 */
     ctx.lineWidth=1.5; ctx.strokeStyle='rgba(240,62,62,.75)'; ctx.fillStyle='rgba(240,62,62,.10)';
     for(const p of pointers.values()) if(p.type==='touch'){
-      const r=(p.pr||eraserSize)/2;
+      const r=multiEraseDia(p)/2;
       ctx.beginPath(); ctx.arc(p.x,p.y,r,0,Math.PI*2); ctx.fill(); ctx.stroke();
     }
   }
@@ -965,6 +1014,17 @@ function palmDia(e){
   return s>=PALM_SIZE ? clamp(s*0.9, 30, 180) : null;   // 返回手掌等效橡皮直径，非手掌为 null
 }
 
+/* ---- 多指擦除：橡皮直径跟随触点接触面积 ----
+   三指及以上判定成立时，每根手指按自己的接触面积换算成一个"大橡皮"：
+   面积越大擦得越宽，最小也明显大于指尖（比常规橡皮直径更粗），手掌仍用掌纹直径。 */
+const MULTI_MIN = 52, MULTI_MAX = 240, MULTI_K = 2.6;
+function contactSize(e){ return Math.max(e.width||0, e.height||0); }
+function multiEraseDia(p){
+  if(p.pr) return p.pr;                                  // 手掌：沿用掌纹直径
+  const s = p.cs || 0;
+  return clamp((s || 22) * MULTI_K, MULTI_MIN, MULTI_MAX);
+}
+
 /* 桌面版（WebView2）屏蔽浏览器行为：右键/长按菜单、Ctrl+滚轮页面缩放 */
 document.addEventListener('contextmenu', e=>e.preventDefault());
 document.addEventListener('wheel', e=>{ if(e.ctrlKey) e.preventDefault(); }, {passive:false});
@@ -974,7 +1034,7 @@ canvas.addEventListener('pointerdown', e=>{
   e.preventDefault();
   if(textEdit) commitTextEdit();       // 点击画布 = 完成文字输入
   try{ canvas.setPointerCapture(e.pointerId); }catch(_){}
-  pointers.set(e.pointerId, { id:e.pointerId, x:e.clientX, y:e.clientY, type:e.pointerType||'mouse', pr:palmDia(e) });
+  pointers.set(e.pointerId, { id:e.pointerId, x:e.clientX, y:e.clientY, type:e.pointerType||'mouse', pr:palmDia(e), cs:contactSize(e) });
 
   if(e.pointerType==='pen'){                       // 手写笔优先书写
     penId = e.pointerId;
@@ -1012,8 +1072,8 @@ canvas.addEventListener('pointermove', e=>{
   if(gesture){ pt.x=e.clientX; pt.y=e.clientY; updateGesture(); return; }
   if(multiErase){
     pt.x=e.clientX; pt.y=e.clientY;
-    if((e.pointerType||'')==='touch') pt.pr=palmDia(e);   // 手掌接触面积变化时同步擦除范围
-    for(const p of pointers.values()) if(p.type==='touch') eraseAt(worldPt(p.x,p.y), p.pr);
+    if((e.pointerType||'')==='touch'){ pt.pr=palmDia(e); pt.cs=contactSize(e); }   // 接触面积变化时同步擦除范围
+    for(const p of pointers.values()) if(p.type==='touch') eraseAt(worldPt(p.x,p.y), multiEraseDia(p));
     requestRender(); return;
   }
   if(!live || live.pointerId!==e.pointerId) return;
@@ -1028,7 +1088,7 @@ function onPointerEnd(e){
 
   if(multiErase){
     const tc=countTouch();
-    if(tc>=3){ for(const p of pointers.values()) if(p.type==='touch') eraseAt(worldPt(p.x,p.y), p.pr); return; }
+    if(tc>=3){ for(const p of pointers.values()) if(p.type==='touch') eraseAt(worldPt(p.x,p.y), multiEraseDia(p)); return; }
     endMultiErase();
     if(tc===2) beginGesture();   // 抬起一指后剩下两指 → 平滑转为缩放
     return;
@@ -1237,9 +1297,9 @@ function shapePolylines(s){
 
 /* ---- 三指及以上：临时橡皮擦（显示每个触点的橡皮范围圈） ---- */
 function beginMultiErase(){
-  if(multiErase){ for(const p of pointers.values()) if(p.type==='touch') eraseAt(worldPt(p.x,p.y), p.pr); return; }
+  if(multiErase){ for(const p of pointers.values()) if(p.type==='touch') eraseAt(worldPt(p.x,p.y), multiEraseDia(p)); return; }
   multiErase = { snapshot: strokes.slice(), changed:false };
-  for(const p of pointers.values()) if(p.type==='touch') eraseAt(worldPt(p.x,p.y), p.pr);
+  for(const p of pointers.values()) if(p.type==='touch') eraseAt(worldPt(p.x,p.y), multiEraseDia(p));
   requestRender();
 }
 function endMultiErase(){
@@ -2924,6 +2984,19 @@ startMediaWatch();
 hwEnsure(); hwSyncUI();
 setInterval(hwTick, 30 * 1000);
 
+/* 工具栏布局：恢复位置 + 自定义顺序，并绑定设置项 */
+(function initToolbarLayout(){
+  let pos='bottom', order=null;
+  try{ pos = localStorage.getItem(LS_TBPOS) || 'bottom'; }catch(_){}
+  try{ order = JSON.parse(localStorage.getItem(LS_TBORDER) || 'null'); }catch(_){}
+  stampToolbarKeys();
+  tbDefaultOrder = toolbarOrderKeys();
+  if(order) applyToolbarOrder(order);
+  applyToolbarPos(pos);
+  bindToolbarSettings();
+  bindLayoutDrag();
+})();
+
 /* 首次使用提示 */
 try{
   if(!localStorage.getItem(LS_HINT)){
@@ -2957,6 +3030,120 @@ function startMediaWatch(){
   if(!TAURI || mediaWatchTimer) return;
   pollMediaOnce();
   mediaWatchTimer = setInterval(pollMediaOnce, 1500);
+}
+
+/* ==================== 工具栏：位置（左/底）与按钮自定义排序 ==================== */
+const LS_TBPOS='lite-whiteboard:tbpos', LS_TBORDER='lite-whiteboard:tborder';
+var toolbarPos = 'bottom';
+var tbDefaultOrder = null;      // 首次加载时的原始顺序，用于「恢复默认」
+
+function syncTbPosUI(){
+  $$('#tbPosBtns .chip').forEach(b=>b.classList.toggle('active', b.dataset.p===toolbarPos));
+}
+function applyToolbarPos(pos){
+  toolbarPos = (pos==='left') ? 'left' : 'bottom';
+  document.body.classList.toggle('tb-bottom', toolbarPos==='bottom');
+  try{ localStorage.setItem(LS_TBPOS, toolbarPos); }catch(_){}
+  syncTbPosUI();
+}
+
+/* 给每个工具栏子元素盖一个稳定 key：按钮用 data-tool/id，分隔线按序号 */
+function stampToolbarKeys(){
+  const tb=$('#toolbar'); let s=0;
+  [...tb.children].forEach(c=>{
+    if(c.dataset.k) return;
+    if(c.classList.contains('tsep')) c.dataset.k='s'+(++s);
+    else c.dataset.k='b'+(c.dataset.tool || c.id || 'x');
+  });
+}
+function toolbarOrderKeys(){ stampToolbarKeys(); return [...$('#toolbar').children].map(c=>c.dataset.k); }
+function applyToolbarOrder(keys){
+  if(!Array.isArray(keys) || !keys.length) return;
+  const tb=$('#toolbar'); stampToolbarKeys();
+  const map=new Map([...tb.children].map(c=>[c.dataset.k, c]));
+  const frag=document.createDocumentFragment();
+  keys.forEach(k=>{ const el=map.get(k); if(el){ frag.appendChild(el); map.delete(k); } });
+  map.forEach(el=>frag.appendChild(el));      // 保存后新增的按钮排到末尾，不会丢
+  tb.appendChild(frag);
+}
+
+/* ---- 布局编辑模式 ---- */
+var layoutEditing=false, layoutSnapshot=null;
+function enterLayoutEdit(){
+  if(layoutEditing) return;
+  layoutEditing=true;
+  layoutSnapshot=toolbarOrderKeys();
+  document.body.classList.add('edit-layout');
+  $('#layoutBar').classList.remove('hidden');
+  $('#settingsModal').classList.add('hidden');
+  toast('拖动按钮调整位置 · 顶部可「保存更改」或「退出」', 5200);
+}
+function exitLayoutEdit(save){
+  if(!layoutEditing) return;
+  if(save){
+    try{ localStorage.setItem(LS_TBORDER, JSON.stringify(toolbarOrderKeys())); }catch(_){}
+    toast('按钮顺序已保存', 3400);
+  } else if(layoutSnapshot){
+    applyToolbarOrder(layoutSnapshot);
+    toast('已退出，本次改动未保存', 3400);
+  }
+  layoutEditing=false;
+  document.body.classList.remove('edit-layout');
+  $('#layoutBar').classList.add('hidden');
+}
+
+/* 拖动换位：按工具栏当前方向（横/纵）用中线比较，实时插入 */
+function bindLayoutDrag(){
+  const tb=$('#toolbar');
+  let drag=null;
+
+  tb.addEventListener('pointerdown', e=>{
+    if(!layoutEditing) return;
+    const el = e.target.closest ? e.target.closest('.tbtn, .tsep') : null;
+    if(!el) return;
+    e.preventDefault(); e.stopPropagation();
+    drag={ el:el, id:e.pointerId };
+    el.classList.add('is-drag');
+    try{ tb.setPointerCapture(e.pointerId); }catch(_){}
+  }, true);
+
+  tb.addEventListener('pointermove', e=>{
+    if(!layoutEditing || !drag || drag.id!==e.pointerId) return;
+    e.preventDefault();
+    const row = document.body.classList.contains('tb-bottom');
+    const px=e.clientX, py=e.clientY;
+    let ref=null;
+    for(const k of [...tb.children]){
+      if(k===drag.el) continue;
+      const r=k.getBoundingClientRect();
+      const before = row ? (px < r.left + r.width/2) : (py < r.top + r.height/2);
+      if(before){ ref=k; break; }
+    }
+    if(ref){ if(drag.el.nextSibling!==ref) tb.insertBefore(drag.el, ref); }
+    else if(tb.lastElementChild!==drag.el) tb.appendChild(drag.el);
+  }, true);
+
+  const stop=e=>{ if(!drag) return; drag.el.classList.remove('is-drag'); drag=null; };
+  tb.addEventListener('pointerup', stop, true);
+  tb.addEventListener('pointercancel', stop, true);
+
+  /* 编辑模式下吞掉点击，避免误触发工具切换或收起 */
+  tb.addEventListener('click', e=>{ if(layoutEditing){ e.preventDefault(); e.stopPropagation(); } }, true);
+}
+
+function bindToolbarSettings(){
+  if(!$('#tbPosBtns') || $('#tbPosBtns').dataset.bound) return;
+  $('#tbPosBtns').dataset.bound='1';
+  $$('#tbPosBtns .chip').forEach(b=>b.addEventListener('click', ()=>applyToolbarPos(b.dataset.p)));
+  $('#tbCustom').addEventListener('click', enterLayoutEdit);
+  $('#tbReset').addEventListener('click', ()=>{
+    try{ localStorage.removeItem(LS_TBORDER); }catch(_){}
+    if(tbDefaultOrder) applyToolbarOrder(tbDefaultOrder);
+    toast('已恢复默认按钮顺序', 3400);
+  });
+  $('#layoutSave').addEventListener('click', ()=>exitLayoutEdit(true));
+  $('#layoutExit').addEventListener('click', ()=>exitLayoutEdit(false));
+  syncTbPosUI();
 }
 
 /* ==================== 今日作业：导出 → 上传 → 发钉钉 ==================== */
