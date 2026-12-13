@@ -68,7 +68,10 @@
      两种模式共用同一套按钮 DOM，切换只靠 body 上的 tb-bottom 类。 */
   body.tb-bottom #toolbar{left:50%;top:auto;right:auto;bottom:16px;transform:translateX(-50%);
     flex-direction:row;align-items:center;gap:2px;padding:6px 8px;border-radius:18px;
+    max-width:calc(100vw - 36px);overflow-x:auto;overflow-y:hidden;scrollbar-width:none;
     animation:tbSlideUp .45s .05s cubic-bezier(.2,.8,.2,1) backwards}
+  body.tb-bottom #toolbar::-webkit-scrollbar{display:none}
+  body.tb-bottom #toolbar>*{flex:0 0 auto}
   body.tb-bottom #toolbar .tsep{width:1px;height:22px;margin:0 5px;background:var(--border)}
   body.tb-bottom #toolbarRestore{left:50%;top:auto;bottom:76px;transform:translateX(-50%)}
   body.tb-bottom #toolbarRestore:hover{transform:translateX(-50%) translateY(-2px)}
@@ -269,7 +272,7 @@
     var key=kind+'|'+msg+'|'+line;
     if(seen[key]) return; seen[key]=1;
     var box=document.createElement('div');
-    box.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#b3261e;color:#fff;font:12.5px/1.5 ui-monospace,Consolas,monospace;padding:9px 12px;display:flex;gap:10px;align-items:flex-start;box-shadow:0 -2px 12px rgba(0,0,0,.25)';
+    box.style.cssText='position:fixed;left:0;right:0;bottom:76px;z-index:99999;background:#b3261e;color:#fff;font:12.5px/1.5 ui-monospace,Consolas,monospace;padding:9px 12px;display:flex;gap:10px;align-items:flex-start;box-shadow:0 -2px 12px rgba(0,0,0,.25);max-height:40vh;overflow:auto';
     var txt=document.createElement('div');
     txt.style.cssText='flex:1;white-space:pre-wrap;word-break:break-word';
     var where=(src||'?').split('/').pop()+':'+(line||'?')+(col?':'+col:'');
