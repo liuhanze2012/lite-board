@@ -91,6 +91,10 @@
   #layoutBar #layoutSave{background:var(--accent-grad);color:#fff}
   #layoutBar #layoutSave:hover{filter:brightness(1.08)}
   body.edit-layout #toolbar{outline:2px dashed var(--accent);outline-offset:8px}
+  body.edit-layout #brCorner{outline:2px dashed var(--accent);outline-offset:8px;border-radius:16px}
+  body.edit-layout #brCorner>*{cursor:grab;touch-action:none}
+  body.edit-layout #brCorner>*:active{cursor:grabbing}
+  body.edit-layout #brCorner .is-drag{opacity:.45}
   body.edit-layout #toolbar>*{cursor:grab;touch-action:none}
   body.edit-layout #toolbar>*:active{cursor:grabbing}
   body.edit-layout #toolbar .tbtn{animation:editBreathe 2.2s ease-in-out infinite}
@@ -441,7 +445,7 @@
 
 <!-- 右下角：画布切换 + 缩放 -->
 <div id="brCorner">
-  <div id="aiProgress" class="hidden">
+  <div id="aiProgress" class="hidden" data-nodrag="1">
     <div class="ai-row"><span id="aiText">准备中…</span><span id="aiPct">0%</span></div>
     <div class="ai-bar"><i id="aiBarFill"></i></div>
   </div>
@@ -506,10 +510,10 @@
       <h3>工具栏</h3>
       <div class="s-item"><span class="s-lbl">位置</span>
         <span class="swatches" id="tbPosBtns"><button class="chip" data-p="left">左侧</button><button class="chip" data-p="bottom">底部</button></span></div>
-      <div class="s-item"><span class="s-lbl">按钮顺序</span><button class="s-btn" id="tbCustom">自定义位置…</button>
-        <span class="s-sub">进入后可拖动任意按钮换位置，顶部有「保存更改」和「退出」</span></div>
-      <div class="s-item"><button class="s-btn" id="tbReset">恢复默认顺序</button>
-        <span class="s-sub">只重置顺序，位置设置不受影响</span></div>
+      <div class="s-item"><span class="s-lbl">按钮位置</span><button class="s-btn" id="tbCustom">自定义位置…</button>
+        <span class="s-sub">工具栏按钮、右下角的缩放 / 画布切换 / 加页 / 传文件都能拖动换位置；顶部「保存更改」生效</span></div>
+      <div class="s-item"><button class="s-btn" id="tbReset">恢复默认位置</button>
+        <span class="s-sub">两处一起重置，位置设置（左/底）不受影响</span></div>
     </div>
     <div class="s-group">
       <h3>触控</h3>
@@ -544,7 +548,7 @@
     </div>
     <div class="s-group">
       <h3>关于</h3>
-      <div class="s-item"><span class="s-lbl">轻白板 <b id="stVer">v2.11.1</b></span></div>
+      <div class="s-item"><span class="s-lbl">轻白板 <b id="stVer">v2.12.0</b></span></div>
       <div class="s-item"><span class="s-lbl">作者</span><span class="s-val">liuhanze</span></div>
       <div class="s-item"><span class="s-lbl">GitHub 主页</span><span class="s-val"><a id="stGithub" href="#">github.com/liuhanze2012</a></span></div>
     </div>
@@ -625,7 +629,8 @@ const LS_BOARD='lite-whiteboard:board', LS_PREFS='lite-whiteboard:prefs',
       LS_LASTDAY='lite-whiteboard:lastDay',
       LS_FLOAT='lite-whiteboard:float',
       LS_HW='lite-whiteboard:homework',
-      LS_TBPOS='lite-whiteboard:tbpos', LS_TBORDER='lite-whiteboard:tborder';
+      LS_TBPOS='lite-whiteboard:tbpos', LS_TBORDER='lite-whiteboard:tborder',
+      LS_BRORDER='lite-whiteboard:brorder';
 const MIN_SCALE=0.01, MAX_SCALE=8;   /* 缩放下限 1%（可无限缩小），上限 800% */
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -2997,7 +3002,7 @@ $('#textSize').value=textSize; $('#textSizeVal').textContent=textSize;
 syncSaveIntervalUI();
 setToolbarCollapsed(toolbarCollapsed);
 if(TAURI) tauriFullscreen = true;   // 启动即全屏（tauri.conf.json 已配置 fullscreen）
-$('#verTag').textContent = TAURI ? '桌面版 v2.11.1' : '网页版 v2.11.1';
+$('#verTag').textContent = TAURI ? '桌面版 v2.12.0' : '网页版 v2.12.0';
 
 /* 初始化画布（多画布，自动兼容旧版单画布数据） */
 boards = [freshBoard()];
@@ -3025,17 +3030,8 @@ hwEnsure(); hwSyncUI();
 setInterval(hwTick, 30 * 1000);
 
 /* 工具栏布局：恢复位置 + 自定义顺序，并绑定设置项 */
-(function initToolbarLayout(){
-  let pos='bottom', order=null;
-  try{ pos = localStorage.getItem(LS_TBPOS) || 'bottom'; }catch(_){}
-  try{ order = JSON.parse(localStorage.getItem(LS_TBORDER) || 'null'); }catch(_){}
-  stampToolbarKeys();
-  tbDefaultOrder = toolbarOrderKeys();
-  if(order) applyToolbarOrder(order);
-  applyToolbarPos(pos);
-  bindToolbarSettings();
-  bindLayoutDrag();
-})();
+/* 工具栏布局初始化放在脚本末尾（见 initToolbarLayout），
+   必须晚于所有 var 赋值，否则会被后面的 null 初始化冲掉。 */
 
 /* 首次使用提示 */
 try{
@@ -3075,7 +3071,6 @@ function startMediaWatch(){
 /* ==================== 工具栏：位置（左/底）与按钮自定义排序 ==================== */
 /* 存储键 LS_TBPOS / LS_TBORDER 已统一在文件顶部的 LS_* 常量区声明 */
 var toolbarPos = 'bottom';
-var tbDefaultOrder = null;      // 首次加载时的原始顺序，用于「恢复默认」
 
 function syncTbPosUI(){
   $$('#tbPosBtns .chip').forEach(b=>b.classList.toggle('active', b.dataset.p===toolbarPos));
@@ -3087,24 +3082,32 @@ function applyToolbarPos(pos){
   syncTbPosUI();
 }
 
-/* 给每个工具栏子元素盖一个稳定 key：按钮用 data-tool/id，分隔线按序号 */
-function stampToolbarKeys(){
-  const tb=$('#toolbar'); let s=0;
-  [...tb.children].forEach(c=>{
+/* ---- 两个可编辑容器：工具栏、右下角 ----
+   共用一套 key / 排序 / 拖拽逻辑；元素按 containers 分组各自存顺序。
+   data-nodrag="1" 的子元素不参与排序（如右下角的 AI 进度卡，它是固定定位）。 */
+var tbDefaultOrder = null, brDefaultOrder = null;      // 首次加载的原始顺序，用于「恢复默认」
+
+function layoutUnits(box){ return [...box.children].filter(c=>c.dataset.nodrag!=='1'); }
+function boxRow(box){ return box.id==='toolbar' && document.body.classList.contains('tb-bottom'); }
+
+function stampBoxKeys(box){
+  let n=0;
+  layoutUnits(box).forEach(c=>{
     if(c.dataset.k) return;
-    if(c.classList.contains('tsep')) c.dataset.k='s'+(++s);
-    else c.dataset.k='b'+(c.dataset.tool || c.id || 'x');
+    if(c.classList.contains('tsep')) c.dataset.k='s'+(++n);
+    else c.dataset.k='b'+(c.dataset.tool || c.id || ('n'+n));
   });
 }
-function toolbarOrderKeys(){ stampToolbarKeys(); return [...$('#toolbar').children].map(c=>c.dataset.k); }
-function applyToolbarOrder(keys){
+function boxOrder(box){ stampBoxKeys(box); return layoutUnits(box).map(c=>c.dataset.k); }
+function applyBoxOrder(box, keys){
   if(!Array.isArray(keys) || !keys.length) return;
-  const tb=$('#toolbar'); stampToolbarKeys();
-  const map=new Map([...tb.children].map(c=>[c.dataset.k, c]));
+  stampBoxKeys(box);
+  const map=new Map(layoutUnits(box).map(c=>[c.dataset.k, c]));
   const frag=document.createDocumentFragment();
   keys.forEach(k=>{ const el=map.get(k); if(el){ frag.appendChild(el); map.delete(k); } });
-  map.forEach(el=>frag.appendChild(el));      // 保存后新增的按钮排到末尾，不会丢
-  tb.appendChild(frag);
+  map.forEach(el=>frag.appendChild(el));           // 保存后新增的按钮排到末尾，不会丢
+  box.appendChild(frag);
+  [...box.children].filter(c=>c.dataset.nodrag==='1').forEach(c=>box.appendChild(c));
 }
 
 /* ---- 布局编辑模式 ---- */
@@ -3112,19 +3115,23 @@ var layoutEditing=false, layoutSnapshot=null;
 function enterLayoutEdit(){
   if(layoutEditing) return;
   layoutEditing=true;
-  layoutSnapshot=toolbarOrderKeys();
+  layoutSnapshot={ tb: boxOrder($('#toolbar')), br: boxOrder($('#brCorner')) };
   document.body.classList.add('edit-layout');
   $('#layoutBar').classList.remove('hidden');
   $('#settingsModal').classList.add('hidden');
-  toast('拖动按钮调整位置 · 顶部可「保存更改」或「退出」', 5200);
+  toast('拖动按钮换位置：工具栏、右下角都能调 · 顶部「保存更改」生效', 5400);
 }
 function exitLayoutEdit(save){
   if(!layoutEditing) return;
   if(save){
-    try{ localStorage.setItem(LS_TBORDER, JSON.stringify(toolbarOrderKeys())); }catch(_){}
-    toast('按钮顺序已保存', 3400);
+    try{
+      localStorage.setItem(LS_TBORDER, JSON.stringify(boxOrder($('#toolbar'))));
+      localStorage.setItem(LS_BRORDER, JSON.stringify(boxOrder($('#brCorner'))));
+    }catch(_){}
+    toast('按钮位置已保存', 3400);
   } else if(layoutSnapshot){
-    applyToolbarOrder(layoutSnapshot);
+    applyBoxOrder($('#toolbar'), layoutSnapshot.tb);
+    applyBoxOrder($('#brCorner'), layoutSnapshot.br);
     toast('已退出，本次改动未保存', 3400);
   }
   layoutEditing=false;
@@ -3132,43 +3139,43 @@ function exitLayoutEdit(save){
   $('#layoutBar').classList.add('hidden');
 }
 
-/* 拖动换位：按工具栏当前方向（横/纵）用中线比较，实时插入 */
-function bindLayoutDrag(){
-  const tb=$('#toolbar');
+/* 拖动换位：按容器当前方向（横/纵）用中线比较，实时插入 */
+function bindBoxDrag(box){
+  if(!box || box.dataset.dragBound==='1') return;
+  box.dataset.dragBound='1';
   let drag=null;
 
-  tb.addEventListener('pointerdown', e=>{
+  box.addEventListener('pointerdown', e=>{
     if(!layoutEditing) return;
-    const el = e.target.closest ? e.target.closest('.tbtn, .tsep') : null;
-    if(!el) return;
+    const hit = e.target.closest ? e.target.closest('.tbtn, .tsep, #zoomer, #boardSwitcher, #fileBtn') : null;
+    if(!hit || hit.parentElement!==box) return;
     e.preventDefault(); e.stopPropagation();
-    drag={ el:el, id:e.pointerId };
-    el.classList.add('is-drag');
-    try{ tb.setPointerCapture(e.pointerId); }catch(_){}
+    drag={ el:hit, id:e.pointerId };
+    hit.classList.add('is-drag');
+    try{ box.setPointerCapture(e.pointerId); }catch(_){}
   }, true);
 
-  tb.addEventListener('pointermove', e=>{
+  box.addEventListener('pointermove', e=>{
     if(!layoutEditing || !drag || drag.id!==e.pointerId) return;
     e.preventDefault();
-    const row = document.body.classList.contains('tb-bottom');
+    const row = boxRow(box);
     const px=e.clientX, py=e.clientY;
     let ref=null;
-    for(const k of [...tb.children]){
+    for(const k of layoutUnits(box)){
       if(k===drag.el) continue;
       const r=k.getBoundingClientRect();
       const before = row ? (px < r.left + r.width/2) : (py < r.top + r.height/2);
       if(before){ ref=k; break; }
     }
-    if(ref){ if(drag.el.nextSibling!==ref) tb.insertBefore(drag.el, ref); }
-    else if(tb.lastElementChild!==drag.el) tb.appendChild(drag.el);
+    if(ref){ if(drag.el.nextSibling!==ref) box.insertBefore(drag.el, ref); }
+    else if(box.lastElementChild!==drag.el) box.appendChild(drag.el);
   }, true);
 
-  const stop=e=>{ if(!drag) return; drag.el.classList.remove('is-drag'); drag=null; };
-  tb.addEventListener('pointerup', stop, true);
-  tb.addEventListener('pointercancel', stop, true);
-
-  /* 编辑模式下吞掉点击，避免误触发工具切换或收起 */
-  tb.addEventListener('click', e=>{ if(layoutEditing){ e.preventDefault(); e.stopPropagation(); } }, true);
+  const stop=()=>{ if(drag){ drag.el.classList.remove('is-drag'); drag=null; } };
+  box.addEventListener('pointerup', stop, true);
+  box.addEventListener('pointercancel', stop, true);
+  /* 编辑模式下吞掉点击，避免误触发工具切换、缩放或加页 */
+  box.addEventListener('click', e=>{ if(layoutEditing){ e.preventDefault(); e.stopPropagation(); } }, true);
 }
 
 function bindToolbarSettings(){
@@ -3177,9 +3184,10 @@ function bindToolbarSettings(){
   $$('#tbPosBtns .chip').forEach(b=>b.addEventListener('click', ()=>applyToolbarPos(b.dataset.p)));
   $('#tbCustom').addEventListener('click', enterLayoutEdit);
   $('#tbReset').addEventListener('click', ()=>{
-    try{ localStorage.removeItem(LS_TBORDER); }catch(_){}
-    if(tbDefaultOrder) applyToolbarOrder(tbDefaultOrder);
-    toast('已恢复默认按钮顺序', 3400);
+    try{ localStorage.removeItem(LS_TBORDER); localStorage.removeItem(LS_BRORDER); }catch(_){}
+    if(tbDefaultOrder) applyBoxOrder($('#toolbar'), tbDefaultOrder);
+    if(brDefaultOrder) applyBoxOrder($('#brCorner'), brDefaultOrder);
+    toast('已恢复默认按钮位置', 3400);
   });
   $('#layoutSave').addEventListener('click', ()=>exitLayoutEdit(true));
   $('#layoutExit').addEventListener('click', ()=>exitLayoutEdit(false));
@@ -3366,6 +3374,29 @@ function bindHomeworkSettings(){
   });
   hwSyncUI();
 }
+
+/* ==================== 工具栏布局初始化（必须放在脚本末尾） ====================
+   放在这里的原因：它要读 tbDefaultOrder/brDefaultOrder 等变量，
+   若提前到所有 var 赋值之前执行，后面那句初始化会把刚存的值冲掉（踩过）。 */
+(function initToolbarLayout(){
+  let pos='bottom', tbOrder=null, brOrder=null;
+  try{ pos = localStorage.getItem(LS_TBPOS) || 'bottom'; }catch(_){}
+  try{ tbOrder = JSON.parse(localStorage.getItem(LS_TBORDER) || 'null'); }catch(_){}
+  try{ brOrder = JSON.parse(localStorage.getItem(LS_BRORDER) || 'null'); }catch(_){}
+
+  stampBoxKeys($('#toolbar'));
+  stampBoxKeys($('#brCorner'));
+  tbDefaultOrder = boxOrder($('#toolbar'));
+  brDefaultOrder = boxOrder($('#brCorner'));
+
+  if(tbOrder) applyBoxOrder($('#toolbar'), tbOrder);
+  if(brOrder) applyBoxOrder($('#brCorner'), brOrder);
+
+  applyToolbarPos(pos);
+  bindToolbarSettings();
+  bindBoxDrag($('#toolbar'));
+  bindBoxDrag($('#brCorner'));
+})();
 
 /* 退出/切后台时立即保存（JSON 文件平时也已实时写入） */
 window.addEventListener('pagehide', ()=>{ saveLocalNow(); writeFileNow(); });
